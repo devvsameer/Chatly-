@@ -10,6 +10,7 @@ import { toast } from '../store/toastStore'
 import { StickerPicker } from './StickerPicker'
 import {
   CheckIcon,
+  EyeIcon,
   PaperclipIcon,
   PencilIcon,
   SendIcon,
@@ -37,6 +38,7 @@ export function MessageInput({
   const [text, setText] = useState('')
   const [uploading, setUploading] = useState(false)
   const [stickerOpen, setStickerOpen] = useState(false)
+  const [viewOnceMode, setViewOnceMode] = useState(false)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -46,6 +48,7 @@ export function MessageInput({
   useEffect(() => {
     setText('')
     setStickerOpen(false)
+    setViewOnceMode(false)
     const focusTimer = window.setTimeout(() => textareaRef.current?.focus(), 60)
     return () => window.clearTimeout(focusTimer)
   }, [chatId])
@@ -135,6 +138,11 @@ export function MessageInput({
       return
     }
 
+    if (viewOnceMode && file.type === 'image/gif') {
+      toast.error('View-once photos cannot be GIFs')
+      return
+    }
+
     setUploading(true)
     try {
       if (file.type === 'image/gif') {
@@ -147,7 +155,12 @@ export function MessageInput({
           return
         }
         const url = await uploadImage(compressed, 'chat', compressed.name)
-        sendMessage(chatId, { type: 'image', mediaUrl: url })
+        sendMessage(chatId, {
+          type: 'image',
+          mediaUrl: url,
+          viewOnce: viewOnceMode,
+        })
+        if (viewOnceMode) setViewOnceMode(false)
       }
     } catch (error) {
       toast.error(errorMessage(error))
@@ -183,17 +196,24 @@ export function MessageInput({
           </div>
         ) : null}
 
+        {viewOnceMode ? (
+          <div className="mb-1.5 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <EyeIcon className="h-4 w-4 shrink-0" />
+            View-once photo — it opens for 10 seconds, then disappears.
+          </div>
+        ) : null}
+
         {uploading ? (
           <div className="mb-1.5 flex items-center gap-2 px-1 text-xs font-medium text-slate-500 dark:text-slate-400">
             <Spinner className="h-3.5 w-3.5" />
-            Sending photo…
+            {viewOnceMode ? 'Sending view-once photo…' : 'Sending photo…'}
           </div>
         ) : null}
 
         {stickerOpen ? (
           <StickerPicker
-            onSend={(url) => {
-              sendMessage(chatId, { type: 'sticker', mediaUrl: url })
+            onSend={(url, type) => {
+              sendMessage(chatId, { type, mediaUrl: url })
               setStickerOpen(false)
             }}
             onClose={() => setStickerOpen(false)}
@@ -205,11 +225,28 @@ export function MessageInput({
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={uploading || Boolean(editing)}
-            aria-label="Attach a photo"
-            title="Attach a photo"
+            aria-label={viewOnceMode ? 'Attach a view-once photo' : 'Attach a photo'}
+            title={viewOnceMode ? 'Attach a view-once photo' : 'Attach a photo'}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <PaperclipIcon className={cn('h-5 w-5', uploading && 'animate-pulse')} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewOnceMode((value) => !value)}
+            disabled={Boolean(editing) || uploading}
+            aria-label="Toggle view-once photo"
+            aria-pressed={viewOnceMode}
+            title="Send a view-once photo"
+            className={cn(
+              'flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50',
+              viewOnceMode
+                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200',
+            )}
+          >
+            <EyeIcon className="h-5 w-5" />
           </button>
 
           <button

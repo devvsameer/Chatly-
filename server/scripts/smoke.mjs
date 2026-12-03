@@ -75,6 +75,7 @@ function pngBlob() {
 
 let aliceSocket
 let bobSocket
+let carolSocket
 
 try {
   step('Health and signup')
@@ -481,6 +482,154 @@ try {
   })
   assert(invalidColor.status === 400, 'invalid colors are rejected')
 
+  step('Forwarding, view-once and chat deletion')
+  const carolRequest = await api('/requests', {
+    method: 'POST',
+    token: alice.token,
+    body: { username: carol.user.username },
+  })
+  assert(carolRequest.status === 201, 'alice sends carol a friend request')
+  const carolIncoming = await api('/requests/incoming', { token: carol.token })
+  const carolRequestId = carolIncoming.data.requests.find(
+    (request) => request.from.id === alice.user.id,
+  )?.id
+  const carolAccept = await api(`/requests/${carolRequestId}/accept`, {
+    method: 'POST',
+    token: carol.token,
+  })
+  assert(carolAccept.status === 200 && carolAccept.data.chat, 'carol accepts and a second chat is created')
+  const carolChatId = carolAccept.data.chat.id
+
+  const forwardSource = await aliceSocket.timeout(8000).emitWithAck('message:send', {
+    chatId,
+    type: 'text',
+    text: 'Forward me',
+  })
+  const forwarded = await api(`/chats/${chatId}/messages/${forwardSource.message.id}/forward`, {
+    method: 'POST',
+    token: alice.token,
+    body: { toChatId: carolChatId },
+  })
+  assert(
+    forwarded.status === 201 &&
+      forwarded.data.message.chatId === carolChatId &&
+      forwarded.data.message.text === 'Forward me',
+    'a message can be forwarded into another chat',
+  )
+
+  const viewOnceAck = await aliceSocket.timeout(8000).emitWithAck('message:send', {
+    chatId,
+    type: 'image',
+    mediaUrl: chatUpload.data.url,
+    viewOnce: true,
+  })
+  assert(
+    viewOnceAck.message?.viewOnce && viewOnceAck.message.mediaUrl === null,
+    'view-once messages never return their media URL in the DTO',
+  )
+  const viewOnceId = viewOnceAck.message.id
+
+  const bobViewOnceHistory = await api(`/chats/${chatId}/messages?limit=50`, { token: bob.token })
+  const viewOnceInHistory = bobViewOnceHistory.data.messages.find(
+    (message) => message.id === viewOnceId,
+  )
+  assert(
+    viewOnceInHistory?.viewOnce && !viewOnceInHistory.mediaUrl && !viewOnceInHistory.viewedAt,
+    'history hides the view-once photo before it is opened',
+  )
+
+  const senderView = await api(`/chats/${chatId}/messages/${viewOnceId}/view`, {
+    method: 'POST',
+    token: alice.token,
+  })
+  assert(senderView.status === 403, 'the sender cannot open their own view-once photo')
+
+  const bobView = await api(`/chats/${chatId}/messages/${viewOnceId}/view`, {
+    method: 'POST',
+    token: bob.token,
+  })
+  assert(
+    bobView.status === 200 &&
+      /^https?:\/\//.test(bobView.data.url) &&
+      Boolean(bobView.data.message.viewedAt),
+    'the recipient opens a view-once photo once and receives the URL',
+  )
+  const bobViewAgain = await api(`/chats/${chatId}/messages/${viewOnceId}/view`, {
+    method: 'POST',
+    token: bob.token,
+  })
+  assert(bobViewAgain.status === 409, 'a view-once photo cannot be opened twice')
+
+  const forwardViewOnce = await api(`/chats/${chatId}/messages/${viewOnceId}/forward`, {
+    method: 'POST',
+    token: alice.token,
+    body: { toChatId: carolChatId },
+  })
+  assert(forwardViewOnce.status === 400, 'view-once photos cannot be forwarded')
+
+  const bobDeleteChat = await api(`/chats/${chatId}`, { method: 'DELETE', token: bob.token })
+  assert(bobDeleteChat.status === 200, 'a user can delete a chat for themselves')
+  const bobChatsAfterDelete = await api('/chats', { token: bob.token })
+  assert(
+    !bobChatsAfterDelete.data.chats.some((chat) => chat.id === chatId),
+    'the deleted chat disappears for that user only',
+  )
+  const aliceChatsAfterDelete = await api('/chats', { token: alice.token })
+  assert(
+    aliceChatsAfterDelete.data.chats.some((chat) => chat.id === chatId),
+    'deleting a chat does not affect the other member',
+  )
+
+  await aliceSocket.timeout(8000).emitWithAck('message:send', {
+    chatId,
+    type: 'text',
+    text: 'Back again',
+  })
+  const bobChatsAfterMessage = await api('/chats', { token: bob.token })
+  assert(
+    bobChatsAfterMessage.data.chats.some((chat) => chat.id === chatId),
+    'a new message brings a deleted chat back',
+  )
+
+  step('Unfriending and profile visitors')
+  carolSocket = await connect(carol.token)
+  const friendRemoved = waitFor(
+    carolSocket,
+    'friend:removed',
+    (payload) => payload.chatId === carolChatId,
+  )
+  const unfriend = await api(`/users/${carol.user.username}/friend`, {
+    method: 'DELETE',
+    token: alice.token,
+  })
+  assert(unfriend.status === 200, 'a user can unfriend a friend')
+  const removedEvent = await friendRemoved
+  assert(removedEvent.chatId === carolChatId, 'friend:removed is broadcast to both users')
+
+  const carolProfile = await api(`/users/${carol.user.username}`, { token: alice.token })
+  assert(carolProfile.data.relationship.status === 'none', 'an unfriended profile shows no relationship')
+  const aliceChatsAfterUnfriend = await api('/chats', { token: alice.token })
+  assert(
+    !aliceChatsAfterUnfriend.data.chats.some((chat) => chat.id === carolChatId),
+    'unfriending deletes the shared chat for both users',
+  )
+
+  const visit = await api(`/users/${newUsername}`, { token: bob.token })
+  assert(visit.status === 200, 'bob can open alice profile')
+  const visitors = await api('/users/me/visitors', { token: alice.token })
+  assert(
+    visitors.status === 200 &&
+      visitors.data.visitors.some((visitor) => visitor.user.id === bob.user.id),
+    'profile visits are visible to the owner for the last 24 hours',
+  )
+
+  const gifSearch = await api('/gifs/search?q=hello', { token: alice.token })
+  assert(
+    gifSearch.status === 200 ||
+      (gifSearch.status === 503 && gifSearch.data.error?.code === 'GIF_NOT_CONFIGURED'),
+    'GIF search is proxied, or reports a missing provider key',
+  )
+
   console.log(`\n✅ Smoke test passed — ${passed} assertions\nalice=${alice.user.username} bob=${bob.user.username} carol=${carol.user.username}`)
 } catch (error) {
   console.error('\n❌ Smoke test failed:', error)
@@ -488,4 +637,5 @@ try {
 } finally {
   aliceSocket?.disconnect()
   bobSocket?.disconnect()
+  carolSocket?.disconnect()
 }

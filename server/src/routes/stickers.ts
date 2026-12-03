@@ -8,7 +8,7 @@ import { Sticker } from '../models/Sticker.js'
 export const stickersRouter = Router()
 
 const MAX_STICKERS = 100
-const MAX_STICKER_BYTES = 500 * 1024
+const MAX_STICKER_BYTES = 1024 * 1024
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -42,7 +42,7 @@ stickersRouter.post(
       throw new AppError(400, 'UNSUPPORTED_TYPE', 'Stickers must be JPEG, PNG, WEBP or GIF')
     }
     if (req.file.size > MAX_STICKER_BYTES) {
-      throw new AppError(413, 'FILE_TOO_LARGE', 'Stickers must be 500 KB or smaller')
+      throw new AppError(413, 'FILE_TOO_LARGE', 'Stickers must be 1 MB or smaller')
     }
 
     const count = await Sticker.countDocuments({ owner: me._id })

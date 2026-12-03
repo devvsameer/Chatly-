@@ -8,6 +8,7 @@ export function previewText(last: LastMessage | null, myId: string): string {
   if (!last) return 'Say hello 👋'
   const prefix = last.senderId === myId ? 'You: ' : ''
   if (last.deletedAt) return `${prefix}Message deleted`
+  if (last.viewOnce) return `${prefix}View-once photo`
   switch (last.type) {
     case 'image':
       return `${prefix}📷 Photo`

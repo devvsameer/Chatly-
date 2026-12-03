@@ -5,15 +5,20 @@ import type { ChatSummary, Message, PublicUser } from '../api/types'
 import { Avatar } from '../components/Avatar'
 import { ContextMenu } from '../components/ContextMenu'
 import type { ContextMenuItem } from '../components/ContextMenu'
+import { ForwardModal } from '../components/ForwardModal'
 import { MessageActions } from '../components/MessageActions'
 import { MessageBubble } from '../components/MessageBubble'
 import { MessageInput } from '../components/MessageInput'
+import { MobileMenuButton } from '../components/MobileMenuButton'
 import { Spinner } from '../components/Spinner'
+import { ViewOnceViewer } from '../components/ViewOnceViewer'
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
   CopyIcon,
+  EllipsisIcon,
   ExternalLinkIcon,
+  ForwardIcon,
   MessageCircleIcon,
   PencilIcon,
   TrashIcon,
@@ -32,11 +37,13 @@ import { toast } from '../store/toastStore'
 interface ChatHeaderProps {
   member: PublicUser
   typing: boolean
+  onMenu: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
-function ChatHeader({ member, typing }: ChatHeaderProps) {
+function ChatHeader({ member, typing, onMenu }: ChatHeaderProps) {
   return (
     <header className="z-10 flex shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white/95 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+      <MobileMenuButton />
       <Link
         to="/"
         aria-label="Back to chats"
@@ -64,6 +71,15 @@ function ChatHeader({ member, typing }: ChatHeaderProps) {
           </p>
         </div>
       </Link>
+      <button
+        type="button"
+        onClick={onMenu}
+        aria-label="Chat actions"
+        title="Chat actions"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+      >
+        <EllipsisIcon className="h-5 w-5" />
+      </button>
     </header>
   )
 }
@@ -102,11 +118,15 @@ export function ChatPage() {
   const markRead = useChatStore((state) => state.markRead)
   const editMessage = useChatStore((state) => state.editMessage)
   const deleteMessage = useChatStore((state) => state.deleteMessage)
+  const deleteChat = useChatStore((state) => state.deleteChat)
 
   const [typing, setTyping] = useState(false)
   const [actionMessage, setActionMessage] = useState<Message | null>(null)
   const [editingMessage, setEditingMessage] = useState<Message | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; message: Message } | null>(null)
+  const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number } | null>(null)
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null)
+  const [viewOnceMessage, setViewOnceMessage] = useState<Message | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const [atBottom, setAtBottom] = useState(true)
@@ -120,6 +140,9 @@ export function ChatPage() {
     setActionMessage(null)
     setEditingMessage(null)
     setMenu(null)
+    setHeaderMenu(null)
+    setForwardingMessage(null)
+    setViewOnceMessage(null)
   }, [chatId])
 
   useEffect(() => {
@@ -226,6 +249,14 @@ export function ChatPage() {
         onSelect: () => void copyText(text),
       })
     }
+    if (!isDeleted && !message.viewOnce && !message.tempId) {
+      items.push({
+        id: 'forward',
+        label: 'Forward',
+        icon: <ForwardIcon className="h-4 w-4" />,
+        onSelect: () => setForwardingMessage(message),
+      })
+    }
     if (own && canEditMessage(message)) {
       items.push({
         id: 'edit',
@@ -294,6 +325,28 @@ export function ChatPage() {
   const member = otherMember(chat, me.id)
   if (!member) return null
 
+  const removeChat = async () => {
+    if (!window.confirm('Delete this chat? It will be removed for you only.')) return
+    const deleted = await deleteChat(chat.id)
+    if (deleted) navigate('/')
+  }
+
+  const headerMenuItems: ContextMenuItem[] = [
+    {
+      id: 'profile',
+      label: 'View profile',
+      icon: <UserIcon className="h-4 w-4" />,
+      onSelect: () => navigate(`/user/${member.username}`),
+    },
+    {
+      id: 'delete-chat',
+      label: 'Delete chat',
+      danger: true,
+      icon: <TrashIcon className="h-4 w-4" />,
+      onSelect: () => void removeChat(),
+    },
+  ]
+
   const backgroundStyle =
     me.settings.chatBg.kind === 'image' && me.settings.chatBg.url
       ? {
@@ -320,13 +373,25 @@ export function ChatPage() {
           message.sender.id === me.id ? () => setActionMessage(message) : undefined
         }
         onContextMenu={(event) => openMessageMenu(event, message)}
+        onOpenViewOnce={
+          message.viewOnce && !message.viewedAt && message.sender.id !== me.id
+            ? () => setViewOnceMessage(message)
+            : undefined
+        }
       />,
     )
   }
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <ChatHeader member={member} typing={typing} />
+      <ChatHeader
+        member={member}
+        typing={typing}
+        onMenu={(event) => {
+          event.preventDefault()
+          setHeaderMenu({ x: event.clientX, y: event.clientY })
+        }}
+      />
 
       <div className="relative min-h-0 flex-1">
         <div
@@ -437,6 +502,19 @@ export function ChatPage() {
           label="Message actions"
         />
       ) : null}
+
+      {headerMenu ? (
+        <ContextMenu
+          x={headerMenu.x}
+          y={headerMenu.y}
+          items={headerMenuItems}
+          onClose={() => setHeaderMenu(null)}
+          label="Chat actions"
+        />
+      ) : null}
+
+      <ForwardModal message={forwardingMessage} onClose={() => setForwardingMessage(null)} />
+      <ViewOnceViewer message={viewOnceMessage} onClose={() => setViewOnceMessage(null)} />
     </div>
   )
 }

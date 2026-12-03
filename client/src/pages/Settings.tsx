@@ -9,6 +9,7 @@ import { ApiError } from '../api/http'
 import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { ImageCropper } from '../components/ImageCropper'
+import { MobileMenuButton } from '../components/MobileMenuButton'
 import { ThemePicker } from '../components/ThemePicker'
 import { WallpaperPicker } from '../components/WallpaperPicker'
 import {
@@ -264,6 +265,7 @@ export function SettingsPage() {
   return (
     <div className="flex h-full w-full flex-col bg-slate-50 dark:bg-slate-950">
       <header className="z-10 flex shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white/95 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+        <MobileMenuButton />
         <Link
           to="/"
           aria-label="Back to chats"

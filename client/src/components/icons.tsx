@@ -297,3 +297,47 @@ export function ExternalLinkIcon(props: IconProps) {
     </svg>
   )
 }
+
+export function MenuIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  )
+}
+
+export function BellIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+    </svg>
+  )
+}
+
+export function BellOffIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M8.7 3A6 6 0 0 1 18 8c0 2.5.4 4.4 1 5.8M17 17H3s3-2 3-9a6 6 0 0 1 .5-2.5" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0M2 2l20 20" />
+    </svg>
+  )
+}
+
+export function ForwardIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m15 17 5-5-5-5" />
+      <path d="M4 18v-2a4 4 0 0 1 4-4h12" />
+    </svg>
+  )
+}
+
+export function TimerIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2.5 2.5M9 2h6" />
+    </svg>
+  )
+}

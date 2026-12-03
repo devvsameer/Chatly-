@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.js'
 import { apiLimiter, authLimiter, uploadLimiter } from './middleware/rateLimit.js'
 import { authRouter } from './routes/auth.js'
 import { chatsRouter } from './routes/chats.js'
+import { gifsRouter } from './routes/gifs.js'
 import { meRouter } from './routes/me.js'
 import { messagesRouter } from './routes/messages.js'
 import { requestsRouter } from './routes/requests.js'
@@ -48,6 +49,7 @@ app.use('/api/users', usersRouter)
 app.use('/api/requests', requestsRouter)
 app.use('/api/chats/:chatId/messages', messagesRouter)
 app.use('/api/chats', chatsRouter)
+app.use('/api/gifs', gifsRouter)
 app.use('/api/stickers', stickersRouter)
 app.use('/api/upload', uploadLimiter, uploadRouter)
 

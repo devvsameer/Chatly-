@@ -1,5 +1,6 @@
 import { Types } from 'mongoose'
 import { Chat, type IChat } from '../models/Chat.js'
+import { ChatClear, type IChatClear } from '../models/ChatClear.js'
 import { Message, type IMessage } from '../models/Message.js'
 import { User } from '../models/User.js'
 import { messageDto, publicUser, type ChatDto, type MessageDto, type PublicUserDto } from './dto.js'
@@ -22,6 +23,21 @@ export async function findChatForPair(
   b: string,
 ): Promise<IChat | null> {
   return Chat.findOne({ pairKey: pairKey(a, b) }).lean<IChat>()
+}
+
+/** When the viewer last deleted this chat, or null if they never did. */
+export async function getClearedAt(chatId: string, userId: string): Promise<Date | null> {
+  const row = await ChatClear.findOne({ chat: chatId, user: userId }).lean<IChatClear>()
+  return row ? new Date(row.clearedAt) : null
+}
+
+export async function getClearedMap(
+  userId: string,
+  chatIds: Types.ObjectId[],
+): Promise<Map<string, Date>> {
+  if (chatIds.length === 0) return new Map()
+  const rows = await ChatClear.find({ user: userId, chat: { $in: chatIds } }).lean<IChatClear[]>()
+  return new Map(rows.map((row) => [String(row.chat), new Date(row.clearedAt)]))
 }
 
 export async function getUserMap(ids: string[]): Promise<Map<string, PublicUserDto>> {
@@ -68,10 +84,21 @@ export async function buildChatDtos(
     : []
   const lastMap = new Map(lastMessages.map((message) => [String(message._id), message]))
 
+  const clears = await getClearedMap(
+    viewerId,
+    chats.map((chat) => chat._id),
+  )
+  const unreadScopes = chats.map((chat) => {
+    const clearedAt = clears.get(String(chat._id))
+    return clearedAt
+      ? { chat: chat._id, createdAt: { $gt: clearedAt } }
+      : { chat: chat._id }
+  })
+
   const unreadRows = await Message.aggregate<{ _id: Types.ObjectId; count: number }>([
     {
       $match: {
-        chat: { $in: chats.map((chat) => chat._id) },
+        $or: unreadScopes,
         sender: { $ne: new Types.ObjectId(viewerId) },
         status: { $ne: 'read' },
         deletedAt: null,
@@ -95,8 +122,9 @@ export async function buildChatDtos(
             senderId: String(last.sender),
             type: last.type,
             text: last.text ?? null,
-            mediaUrl: last.mediaUrl ?? null,
+            mediaUrl: last.viewOnce ? null : (last.mediaUrl ?? null),
             deletedAt: last.deletedAt ? new Date(last.deletedAt).toISOString() : null,
+            viewOnce: Boolean(last.viewOnce),
             createdAt: new Date(last.createdAt).toISOString(),
           }
         : null,

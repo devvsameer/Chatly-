@@ -1,5 +1,5 @@
 import { api } from './http'
-import type { Me, PublicUser, Settings, UserProfileResponse } from './types'
+import type { Me, ProfileVisitor, PublicUser, Settings, UserProfileResponse } from './types'
 
 export function getMe(): Promise<{ user: Me }> {
   return api<{ user: Me }>('/me')
@@ -22,4 +22,14 @@ export function searchUsers(username: string): Promise<{ user: PublicUser }> {
 
 export function getUserProfile(username: string): Promise<UserProfileResponse> {
   return api<UserProfileResponse>(`/users/${encodeURIComponent(username)}`)
+}
+
+export function unfriend(username: string): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/users/${encodeURIComponent(username)}/friend`, {
+    method: 'DELETE',
+  })
+}
+
+export function getProfileVisitors(): Promise<{ visitors: ProfileVisitor[] }> {
+  return api<{ visitors: ProfileVisitor[] }>('/users/me/visitors')
 }

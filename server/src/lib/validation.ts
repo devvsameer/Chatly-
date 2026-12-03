@@ -77,6 +77,7 @@ export const socketMessageSchema = z
     type: z.enum(['text', 'image', 'gif', 'sticker']),
     text: z.string().trim().max(4000).optional(),
     mediaUrl: mediaUrlSchema.optional(),
+    viewOnce: z.boolean().optional(),
     tempId: z.string().max(100).optional(),
   })
   .strict()
@@ -87,7 +88,21 @@ export const socketMessageSchema = z
     if (value.type !== 'text' && !value.mediaUrl) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['mediaUrl'], message: 'Media URL is required' })
     }
+    if (value.viewOnce && value.type !== 'image') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['viewOnce'],
+        message: 'Only photos can be view-once',
+      })
+    }
   })
+
+export const forwardMessageSchema = z.object({ toChatId: z.string().min(1) }).strict()
+
+export const gifQuerySchema = z.object({
+  q: z.string().trim().max(80).optional().default(''),
+  limit: z.coerce.number().int().min(1).max(50).default(24),
+})
 
 export const editMessageSchema = z
   .object({

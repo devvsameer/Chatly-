@@ -10,6 +10,7 @@ import { connectSocket } from '../socket'
 import { useAuthStore } from '../store/authStore'
 import { useChatStore } from '../store/chatStore'
 import { useToastStore } from '../store/toastStore'
+import { useUiStore } from '../store/uiStore'
 
 export function AppLayout() {
   const location = useLocation()
@@ -21,10 +22,29 @@ export function AppLayout() {
   const [connected, setConnected] = useState(true)
   const [showBanner, setShowBanner] = useState(false)
   const [slow, setSlow] = useState(false)
+  const mobileSidebarOpen = useUiStore((state) => state.mobileSidebarOpen)
+  const closeSidebar = useUiStore((state) => state.closeSidebar)
+  const unreadCount = useChatStore((state) =>
+    state.chats.reduce((total, chat) => total + chat.unreadCount, 0),
+  )
 
   useEffect(() => {
     setLastRoute(location.pathname)
-  }, [location.pathname])
+    closeSidebar()
+  }, [location.pathname, closeSidebar])
+
+  useEffect(() => {
+    document.title = unreadCount > 0 ? `(${unreadCount}) Chatly` : 'Chatly'
+  }, [unreadCount])
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeSidebar()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [mobileSidebarOpen, closeSidebar])
 
   useEffect(() => {
     const state = useChatStore.getState()
@@ -66,6 +86,8 @@ export function AppLayout() {
     const onAccepted = (payload: { requestId?: string; chat: ChatSummary | null }) =>
       useChatStore.getState().requestAccepted(payload)
     const onProfile = (update: ProfileUpdate) => useChatStore.getState().profileUpdated(update)
+    const onFriendRemoved = (payload: { userId: string; chatId: string }) =>
+      useChatStore.getState().friendRemoved(payload)
 
     socket.on('connect', onConnect)
     socket.on('disconnect', onDisconnect)
@@ -76,6 +98,7 @@ export function AppLayout() {
     socket.on('request:new', onRequest)
     socket.on('request:accepted', onAccepted)
     socket.on('profile:updated', onProfile)
+    socket.on('friend:removed', onFriendRemoved)
 
     if (socket.connected) onConnect()
     else setConnected(false)
@@ -90,6 +113,7 @@ export function AppLayout() {
       socket.off('request:new', onRequest)
       socket.off('request:accepted', onAccepted)
       socket.off('profile:updated', onProfile)
+      socket.off('friend:removed', onFriendRemoved)
     }
   }, [])
 
@@ -133,6 +157,24 @@ export function AppLayout() {
             {slow ? 'Waking up the server — this can take ~30s' : 'Connecting…'}
             <WifiOffIcon className="h-3.5 w-3.5 opacity-60" />
           </div>
+        </div>
+      ) : null}
+
+      {mobileSidebarOpen ? (
+        <div className="fixed inset-0 z-[70] md:hidden">
+          <div
+            className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px] animate-fade-in"
+            onClick={closeSidebar}
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chats"
+            className="absolute inset-y-0 left-0 flex w-[88%] max-w-sm flex-col bg-white shadow-2xl animate-slide-in-left dark:bg-slate-900"
+          >
+            <Sidebar onClose={closeSidebar} />
+          </aside>
         </div>
       ) : null}
     </div>

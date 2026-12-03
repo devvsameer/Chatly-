@@ -31,6 +31,8 @@ export interface MessageDto {
   readAt: string | null
   editedAt: string | null
   deletedAt: string | null
+  viewOnce: boolean
+  viewedAt: string | null
   createdAt: string
 }
 
@@ -44,6 +46,7 @@ export interface ChatDto {
     text: string | null
     mediaUrl: string | null
     deletedAt: string | null
+    viewOnce: boolean
     createdAt: string
   } | null
   lastActivityAt: string
@@ -89,12 +92,15 @@ export function messageDto(message: IMessage, sender: PublicUserDto): MessageDto
     sender,
     type: message.type,
     text: message.text ?? null,
-    mediaUrl: message.mediaUrl ?? null,
+    // The URL of a view-once photo is only handed out by POST .../view.
+    mediaUrl: message.viewOnce ? null : (message.mediaUrl ?? null),
     status: message.status,
     deliveredAt: message.deliveredAt ? new Date(message.deliveredAt).toISOString() : null,
     readAt: message.readAt ? new Date(message.readAt).toISOString() : null,
     editedAt: message.editedAt ? new Date(message.editedAt).toISOString() : null,
     deletedAt: message.deletedAt ? new Date(message.deletedAt).toISOString() : null,
+    viewOnce: Boolean(message.viewOnce),
+    viewedAt: message.viewedAt ? new Date(message.viewedAt).toISOString() : null,
     createdAt: new Date(message.createdAt).toISOString(),
   }
 }

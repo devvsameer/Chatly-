@@ -2,23 +2,27 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '../api/http'
 import { sendRequest } from '../api/requests'
-import type { ProfileRelationship, UserProfileResponse } from '../api/types'
-import { getUserProfile } from '../api/users'
+import type { ProfileRelationship, ProfileVisitor, UserProfileResponse } from '../api/types'
+import { getProfileVisitors, getUserProfile, unfriend as apiUnfriend } from '../api/users'
 import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
+import { MobileMenuButton } from '../components/MobileMenuButton'
 import { Spinner } from '../components/Spinner'
 import {
   ArrowLeftIcon,
   CalendarIcon,
   CheckIcon,
+  EyeIcon,
   MessageCircleIcon,
   PencilIcon,
+  TrashIcon,
   UserPlusIcon,
   XIcon,
 } from '../components/icons'
 import { errorMessage } from '../lib/errors'
-import { formatMonthYear } from '../lib/time'
+import { formatListTime, formatMonthYear } from '../lib/time'
 import { useChatStore } from '../store/chatStore'
+import { toast } from '../store/toastStore'
 
 type Profile = UserProfileResponse['profile']
 
@@ -33,7 +37,9 @@ export function ProfilePage() {
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'add' | 'accept' | 'decline' | null>(null)
+  const [busy, setBusy] = useState<'add' | 'accept' | 'decline' | 'unfriend' | null>(null)
+  const [visitors, setVisitors] = useState<ProfileVisitor[]>([])
+  const [visitorsLoading, setVisitorsLoading] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -65,6 +71,28 @@ export function ProfilePage() {
       cancelled = true
     }
   }, [username])
+
+  useEffect(() => {
+    if (relationship?.status !== 'self') {
+      setVisitors([])
+      return
+    }
+    let cancelled = false
+    setVisitorsLoading(true)
+    getProfileVisitors()
+      .then((data) => {
+        if (!cancelled) setVisitors(data.visitors)
+      })
+      .catch(() => {
+        // Visitor history is optional; the profile still works without it.
+      })
+      .finally(() => {
+        if (!cancelled) setVisitorsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [relationship?.status])
 
   const addFriend = async () => {
     if (!profile) return
@@ -107,9 +135,36 @@ export function ProfilePage() {
     }
   }
 
+  const unfriendUser = async () => {
+    if (!profile || !relationship?.chatId) return
+    if (
+      !window.confirm(
+        `Remove ${profile.displayName} from your friends? Your chat history will be deleted.`,
+      )
+    ) {
+      return
+    }
+    setBusy('unfriend')
+    setError(null)
+    try {
+      await apiUnfriend(profile.username)
+      useChatStore.getState().friendRemoved({
+        userId: profile.id,
+        chatId: relationship.chatId,
+      })
+      setRelationship({ status: 'none', chatId: null, requestId: null })
+      toast.success(`You are no longer friends with ${profile.displayName}`)
+    } catch (unfriendError) {
+      setError(errorMessage(unfriendError))
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-slate-50 dark:bg-slate-950">
       <header className="sticky top-0 z-10 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+        <MobileMenuButton />
         <Link
           to="/"
           aria-label="Back to chats"
@@ -214,15 +269,77 @@ export function ProfilePage() {
                       <PencilIcon className="h-4 w-4" />
                       Edit profile
                     </Button>
+
+                    <section className="[margin-top:1.5rem] rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                          <EyeIcon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                          Profile visitors
+                        </h3>
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                          Last 24 h
+                        </span>
+                      </div>
+
+                      {visitorsLoading ? (
+                        <div className="flex justify-center py-4">
+                          <Spinner className="h-5 w-5 text-brand-600" />
+                        </div>
+                      ) : visitors.length === 0 ? (
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                          Nobody visited your profile in the last 24 hours.
+                        </p>
+                      ) : (
+                        <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+                          {visitors.map((visitor) => (
+                            <li key={visitor.user.id} className="flex items-center gap-2.5 py-2">
+                              <Avatar
+                                name={visitor.user.displayName}
+                                src={visitor.user.avatarUrl}
+                                size="sm"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <Link
+                                  to={`/user/${visitor.user.username}`}
+                                  className="block truncate text-sm font-semibold text-slate-900 hover:underline dark:text-white"
+                                >
+                                  {visitor.user.displayName}
+                                </Link>
+                                <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                  @{visitor.user.username}
+                                </p>
+                              </div>
+                              <time
+                                dateTime={visitor.visitedAt}
+                                className="shrink-0 text-[11px] text-slate-400"
+                              >
+                                {formatListTime(visitor.visitedAt)}
+                              </time>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
                   </>
                 ) : relationship.status === 'friends' && relationship.chatId ? (
-                  <Button
-                    className="w-full"
-                    onClick={() => navigate(`/chat/${relationship.chatId}`)}
-                  >
-                    <MessageCircleIcon className="h-4 w-4" />
-                    Message
-                  </Button>
+                  <>
+                    <Button
+                      className="w-full"
+                      onClick={() => navigate(`/chat/${relationship.chatId}`)}
+                    >
+                      <MessageCircleIcon className="h-4 w-4" />
+                      Message
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="w-full text-rose-600 dark:text-rose-400"
+                      loading={busy === 'unfriend'}
+                      onClick={() => void unfriendUser()}
+                    >
+                      <TrashIcon className="h-4 w-4" />
+                      Unfriend
+                    </Button>
+                  </>
                 ) : relationship.status === 'incoming' ? (
                   <>
                     <Button className="w-full" loading={busy === 'accept'} onClick={() => void accept()}>

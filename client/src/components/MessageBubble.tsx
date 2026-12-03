@@ -6,7 +6,7 @@ import { cn } from '../lib/cn'
 import { formatTime } from '../lib/time'
 import { Avatar } from './Avatar'
 import { ReadTicks } from './ReadTicks'
-import { AlertCircleIcon, EllipsisIcon, TrashIcon } from './icons'
+import { AlertCircleIcon, EllipsisIcon, EyeIcon, TrashIcon } from './icons'
 
 interface MessageBubbleProps {
   message: Message
@@ -14,6 +14,7 @@ interface MessageBubbleProps {
   bubbleColor: string
   onOpenActions?: () => void
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void
+  onOpenViewOnce?: () => void
 }
 
 export function MessageBubble({
@@ -22,13 +23,16 @@ export function MessageBubble({
   bubbleColor,
   onOpenActions,
   onContextMenu,
+  onOpenViewOnce,
 }: MessageBubbleProps) {
   const textColor = isOwn ? readableTextColor(bubbleColor) : '#0f172a'
   const timeColor = isOwn ? timestampColor(bubbleColor) : 'rgb(100 116 139)'
   const isDeleted = Boolean(message.deletedAt)
-  const isMedia = !isDeleted && (message.type === 'image' || message.type === 'gif')
+  const isViewOnce = !isDeleted && message.viewOnce
+  const isMedia = !isDeleted && !isViewOnce && (message.type === 'image' || message.type === 'gif')
   const isSticker = !isDeleted && message.type === 'sticker'
   const canShowActions = Boolean(isOwn && !isDeleted && message.id && !message.tempId && onOpenActions)
+  const canOpenViewOnce = Boolean(!isOwn && !message.viewedAt && onOpenViewOnce)
 
   return (
     <div
@@ -87,6 +91,52 @@ export function MessageBubble({
                 <TrashIcon className="h-3.5 w-3.5 shrink-0" />
                 This message was deleted
               </p>
+            ) : isViewOnce ? (
+              <button
+                type="button"
+                onClick={canOpenViewOnce ? onOpenViewOnce : undefined}
+                disabled={!canOpenViewOnce}
+                aria-label={
+                  message.viewedAt
+                    ? 'View-once photo already opened'
+                    : canOpenViewOnce
+                      ? 'Open view-once photo'
+                      : 'View-once photo'
+                }
+                className={cn(
+                  'flex w-full items-center gap-2.5 px-3 py-2.5 text-left',
+                  canOpenViewOnce ? 'cursor-pointer' : 'cursor-default',
+                )}
+                style={{ color: textColor }}
+              >
+                <span
+                  className={cn(
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                    isOwn ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-700',
+                  )}
+                >
+                  <EyeIcon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[13.5px] font-semibold leading-snug sm:text-sm">
+                    {message.viewedAt
+                      ? 'View-once photo opened'
+                      : isOwn
+                        ? 'View-once photo sent'
+                        : 'Tap to view once'}
+                  </span>
+                  <span
+                    className={cn(
+                      'mt-0.5 block text-[11px]',
+                      isOwn ? 'opacity-80' : 'text-slate-500 dark:text-slate-400',
+                    )}
+                  >
+                    {message.viewedAt
+                      ? 'It can no longer be opened'
+                      : 'Disappears after 10 seconds'}
+                  </span>
+                </span>
+              </button>
             ) : isMedia && message.mediaUrl ? (
               <div className="p-1">
                 <a href={message.mediaUrl} target="_blank" rel="noreferrer" className="relative block">

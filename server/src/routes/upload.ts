@@ -14,7 +14,7 @@ const LIMITS: Record<string, number> = {
   avatar: 2 * 1024 * 1024,
   wallpaper: MAX_UPLOAD_BYTES,
   chat: MAX_UPLOAD_BYTES,
-  sticker: 500 * 1024,
+  sticker: 1024 * 1024,
 }
 const FOLDERS = {
   avatar: 'avatars',

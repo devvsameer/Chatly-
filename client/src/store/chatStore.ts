@@ -8,11 +8,13 @@ import type {
   ProfileUpdate,
   StatusUpdate,
 } from '../api/types'
-import { listChats, markChatRead } from '../api/chats'
+import { deleteChat as apiDeleteChat, listChats, markChatRead } from '../api/chats'
 import {
   deleteMessage as apiDeleteMessage,
   editMessage as apiEditMessage,
+  forwardMessage as apiForwardMessage,
   getMessages,
+  viewMessage as apiViewMessage,
 } from '../api/messages'
 import {
   acceptRequest as apiAcceptRequest,
@@ -48,10 +50,14 @@ interface ChatState {
   markRead: (chatId: string) => void
   sendMessage: (
     chatId: string,
-    input: { type: MessageType; text?: string; mediaUrl?: string },
+    input: { type: MessageType; text?: string; mediaUrl?: string; viewOnce?: boolean },
   ) => void
   editMessage: (chatId: string, messageId: string, text: string) => Promise<boolean>
   deleteMessage: (chatId: string, messageId: string) => Promise<boolean>
+  forwardMessage: (chatId: string, messageId: string, toChatId: string) => Promise<boolean>
+  viewOnce: (chatId: string, messageId: string) => Promise<string | null>
+  deleteChat: (chatId: string) => Promise<boolean>
+  friendRemoved: (payload: { userId: string; chatId: string }) => void
   receiveMessage: (message: Message) => void
   applyMessageUpdate: (message: Message) => void
   applyStatus: (update: StatusUpdate) => void
@@ -107,6 +113,39 @@ function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
   return [...map.values()].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
   )
+}
+
+function messagePreview(message: Message): string {
+  if (message.deletedAt) return 'Message deleted'
+  if (message.viewOnce) return message.viewedAt ? 'View-once photo opened' : 'View-once photo'
+  switch (message.type) {
+    case 'image':
+      return '📷 Photo'
+    case 'gif':
+      return 'GIF'
+    case 'sticker':
+      return 'Sticker'
+    default:
+      return message.text ?? ''
+  }
+}
+
+function showBrowserNotification(message: Message): void {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  if (document.visibilityState === 'visible') return
+  try {
+    const notification = new Notification(message.sender.displayName, {
+      body: messagePreview(message),
+      tag: message.chatId,
+    })
+    notification.onclick = () => {
+      window.focus()
+      window.location.assign(`/chat/${message.chatId}`)
+      notification.close()
+    }
+  } catch {
+    // Some browsers block constructing notifications even after permission.
+  }
 }
 
 interface SendAck {
@@ -288,6 +327,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       readAt: null,
       editedAt: null,
       deletedAt: null,
+      viewOnce: input.type === 'image' && input.viewOnce === true,
+      viewedAt: null,
       createdAt: new Date().toISOString(),
       tempId,
     }
@@ -305,8 +346,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
             senderId: me.id,
             type: optimistic.type,
             text: optimistic.text,
-            mediaUrl: optimistic.mediaUrl,
+            mediaUrl: optimistic.viewOnce ? null : optimistic.mediaUrl,
             deletedAt: null,
+            viewOnce: optimistic.viewOnce,
             createdAt: optimistic.createdAt,
           },
           lastActivityAt: optimistic.createdAt,
@@ -332,7 +374,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     const payload =
       input.type === 'text'
         ? { chatId, type: input.type, text: input.text, tempId }
-        : { chatId, type: input.type, mediaUrl: input.mediaUrl, tempId }
+        : {
+            chatId,
+            type: input.type,
+            mediaUrl: input.mediaUrl,
+            viewOnce: optimistic.viewOnce,
+            tempId,
+          }
 
     const fail = (message: string) => {
       set((state) => ({
@@ -382,6 +430,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
                       text: saved.text,
                       mediaUrl: saved.mediaUrl,
                       deletedAt: saved.deletedAt,
+                      viewOnce: saved.viewOnce,
                       createdAt: saved.createdAt,
                     },
                     lastActivityAt: saved.createdAt,
@@ -416,6 +465,67 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
+  forwardMessage: async (chatId, messageId, toChatId) => {
+    try {
+      const { message } = await apiForwardMessage(chatId, messageId, toChatId)
+      get().receiveMessage(message)
+      toast.success('Message forwarded')
+      return true
+    } catch (error) {
+      toast.error(errorMessage(error))
+      return false
+    }
+  },
+
+  viewOnce: async (chatId, messageId) => {
+    try {
+      const { url, message } = await apiViewMessage(chatId, messageId)
+      get().applyMessageUpdate(message)
+      return url
+    } catch (error) {
+      toast.error(errorMessage(error))
+      return null
+    }
+  },
+
+  deleteChat: async (chatId) => {
+    try {
+      await apiDeleteChat(chatId)
+      set((state) => {
+        const messagesByChat = { ...state.messagesByChat }
+        const metaByChat = { ...state.metaByChat }
+        delete messagesByChat[chatId]
+        delete metaByChat[chatId]
+        return {
+          chats: state.chats.filter((chat) => chat.id !== chatId),
+          messagesByChat,
+          metaByChat,
+          activeChatId: state.activeChatId === chatId ? null : state.activeChatId,
+        }
+      })
+      toast.success('Chat deleted')
+      return true
+    } catch (error) {
+      toast.error(errorMessage(error))
+      return false
+    }
+  },
+
+  friendRemoved: ({ chatId }) => {
+    set((state) => {
+      const messagesByChat = { ...state.messagesByChat }
+      const metaByChat = { ...state.metaByChat }
+      delete messagesByChat[chatId]
+      delete metaByChat[chatId]
+      return {
+        chats: state.chats.filter((chat) => chat.id !== chatId),
+        messagesByChat,
+        metaByChat,
+        activeChatId: state.activeChatId === chatId ? null : state.activeChatId,
+      }
+    })
+  },
+
   receiveMessage: (message) => {
     const me = useAuthStore.getState().user
     if (!me) return
@@ -441,6 +551,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       }
     })
 
+    if (!isOwn && !(isActive && isVisible)) {
+      toast.info(`${message.sender.displayName}: ${messagePreview(message)}`)
+      showBrowserNotification(message)
+    }
+
     if (!chat) {
       void get().fetchChats(true)
       void get().fetchRequests(true)
@@ -458,8 +573,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
               senderId: message.sender.id,
               type: message.type,
               text: message.text,
-              mediaUrl: message.mediaUrl,
+              mediaUrl: message.viewOnce ? null : message.mediaUrl,
               deletedAt: message.deletedAt,
+              viewOnce: message.viewOnce,
               createdAt: message.createdAt,
             },
             lastActivityAt: message.createdAt,

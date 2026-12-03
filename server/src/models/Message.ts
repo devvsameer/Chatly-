@@ -15,6 +15,9 @@ export interface IMessage {
   readAt?: Date | null
   editedAt?: Date | null
   deletedAt?: Date | null
+  /** Photos that can be opened once for 10 seconds. */
+  viewOnce: boolean
+  viewedAt?: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -36,6 +39,8 @@ const messageSchema = new Schema<IMessage>(
     readAt: { type: Date, default: null },
     editedAt: { type: Date, default: null },
     deletedAt: { type: Date, default: null },
+    viewOnce: { type: Boolean, default: false },
+    viewedAt: { type: Date, default: null },
   },
   { timestamps: true },
 )

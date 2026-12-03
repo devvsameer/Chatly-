@@ -3,8 +3,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { MouseEvent } from 'react'
 import type { ChatSummary } from '../api/types'
 import { otherMember } from '../lib/chat'
+import {
+  notificationPermission,
+  requestNotificationPermission,
+  type NotificationPermissionState,
+} from '../lib/notifications'
 import { useAuthStore } from '../store/authStore'
 import { useChatStore } from '../store/chatStore'
+import { toast } from '../store/toastStore'
 import { AddFriendModal } from './AddFriendModal'
 import { Avatar } from './Avatar'
 import { ChatListItem } from './ChatListItem'
@@ -13,23 +19,48 @@ import type { ContextMenuItem } from './ContextMenu'
 import { Logo } from './Logo'
 import { RequestsList } from './RequestsList'
 import {
+  BellIcon,
+  BellOffIcon,
   ExternalLinkIcon,
   MessageCircleIcon,
   PlusIcon,
   SettingsIcon,
+  TrashIcon,
   UserIcon,
+  XIcon,
 } from './icons'
 
-export function Sidebar() {
+interface SidebarProps {
+  /** Renders a close button when the sidebar is shown in the mobile drawer. */
+  onClose?: () => void
+}
+
+export function Sidebar({ onClose }: SidebarProps) {
   const me = useAuthStore((state) => state.user)
   const chats = useChatStore((state) => state.chats)
   const chatsLoaded = useChatStore((state) => state.chatsLoaded)
   const chatsLoading = useChatStore((state) => state.chatsLoading)
+  const deleteChat = useChatStore((state) => state.deleteChat)
   const [addFriendOpen, setAddFriendOpen] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number; chat: ChatSummary } | null>(null)
+  const [permission, setPermission] = useState<NotificationPermissionState>(notificationPermission)
   const navigate = useNavigate()
 
   const closeMenu = useCallback(() => setMenu(null), [])
+
+  const enableNotifications = async () => {
+    const next = await requestNotificationPermission()
+    setPermission(next)
+    if (next === 'granted') toast.success('Chat notifications are on')
+    else if (next === 'denied') toast.error('Notifications are blocked in your browser settings')
+    else if (next === 'unsupported') toast.error('This browser does not support notifications')
+  }
+
+  const removeChat = async (chat: ChatSummary) => {
+    if (!window.confirm('Delete this chat? It will be removed for you only.')) return
+    const deleted = await deleteChat(chat.id)
+    if (deleted) navigate('/')
+  }
 
   if (!me) return null
 
@@ -62,6 +93,13 @@ export function Sidebar() {
         onSelect: () => navigate(`/user/${member.username}`),
       })
     }
+    items.push({
+      id: 'delete',
+      label: 'Delete chat',
+      danger: true,
+      icon: <TrashIcon className="h-4 w-4" />,
+      onSelect: () => void removeChat(chat),
+    })
     return items
   }
 
@@ -75,6 +113,27 @@ export function Sidebar() {
           </h1>
         </Link>
         <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => void enableNotifications()}
+            aria-label={
+              permission === 'granted' ? 'Chat notifications are on' : 'Enable chat notifications'
+            }
+            title={
+              permission === 'granted' ? 'Chat notifications are on' : 'Enable chat notifications'
+            }
+            className={
+              permission === 'granted'
+                ? 'flex h-10 w-10 items-center justify-center rounded-full text-brand-700 transition hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950/50'
+                : 'flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+            }
+          >
+            {permission === 'granted' ? (
+              <BellIcon className="h-5 w-5" />
+            ) : (
+              <BellOffIcon className="h-5 w-5" />
+            )}
+          </button>
           <button
             type="button"
             onClick={() => setAddFriendOpen(true)}
@@ -95,6 +154,17 @@ export function Sidebar() {
           <Link to={`/user/${me.username}`} aria-label="Your profile" title="Your profile" className="ml-0.5">
             <Avatar name={me.displayName} src={me.avatarUrl} size="sm" />
           </Link>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close chats menu"
+              title="Close"
+              className="ml-0.5 flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            >
+              <XIcon className="h-5 w-5" />
+            </button>
+          ) : null}
         </div>
       </header>
 

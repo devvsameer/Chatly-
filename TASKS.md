@@ -46,6 +46,18 @@
 - [x] Right-click context menus for messages, sidebar chats and friend requests (keyboard/escape/outside-click handling, clipboard copy with fallback)
 - [x] Extend smoke test with edit, delete and profile assertions (66 assertions)
 
+## M9 — Social + privacy features (extension)
+- [x] Unfriend from the profile page (`DELETE /api/users/:username/friend`), deleting the shared chat for both users and broadcasting `friend:removed`
+- [x] Forward a message to another chat from the message menu (`POST /api/chats/:chatId/messages/:messageId/forward`), rejecting deleted and view-once messages
+- [x] Profile visitor log for the last 24 hours (`ProfileVisit` model, TTL index, `GET /api/users/me/visitors`, visitors panel on your own profile)
+- [x] Delete a chat for yourself only (`ChatClear` model, `DELETE /api/chats/:chatId`); it reappears when a new message arrives
+- [x] Chat notifications: permission toggle in the sidebar, in-app toast, browser notification and unread count in the tab title
+- [x] View-once photos: 10-second full-screen viewer, URL only released by `POST .../view`, no media URL in DTOs, best-effort screenshot/download blocking
+- [x] Sticker upload limit raised to 1 MB (client + server)
+- [x] GIF search in the sticker picker via Giphy or Tenor (`GET /api/gifs/search`, `GIPHY_API_KEY`/`TENOR_API_KEY`, graceful `GIF_NOT_CONFIGURED` message)
+- [x] Mobile sidebar drawer with backdrop, Escape/outside-click close and header menu buttons on chat, profile and settings pages
+- [x] Extend smoke test with forward, view-once, chat delete, unfriend, visitor and GIF assertions (86 assertions)
+
 ## Acceptance test (two real devices or two browsers)
 1. Sign up `alice` and `bob` on different devices.
 2. Alice finds `bob` via "+" → sends request → Bob sees it instantly → accepts.

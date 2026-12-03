@@ -68,7 +68,13 @@ async function markDeliveredForUser(userId: string): Promise<void> {
 
 async function createMessage(
   userId: string,
-  input: { chatId: string; type: 'text' | 'image' | 'gif' | 'sticker'; text?: string; mediaUrl?: string },
+  input: {
+    chatId: string
+    type: 'text' | 'image' | 'gif' | 'sticker'
+    text?: string
+    mediaUrl?: string
+    viewOnce?: boolean
+  },
 ): Promise<{ chat: IChat; dto: MessageDto }> {
   const chat = await findMembership(input.chatId, userId)
   if (!chat) throw new AppError(404, 'NOT_FOUND', 'Chat not found')
@@ -84,6 +90,7 @@ async function createMessage(
     text: isText ? input.text : null,
     mediaUrl: isText ? null : input.mediaUrl,
     status: 'sent',
+    viewOnce: input.type === 'image' && input.viewOnce === true,
   })
 
   await Chat.updateOne(
@@ -141,8 +148,14 @@ export function initSocket(httpServer: HttpServer): Server {
             return
           }
 
-          const { chatId, type, text, mediaUrl } = parsed.data
-          const { chat, dto } = await createMessage(userId, { chatId, type, text, mediaUrl })
+          const { chatId, type, text, mediaUrl, viewOnce } = parsed.data
+          const { chat, dto } = await createMessage(userId, {
+            chatId,
+            type,
+            text,
+            mediaUrl,
+            viewOnce,
+          })
 
           ack?.({ message: dto, tempId: parsed.data.tempId })
 

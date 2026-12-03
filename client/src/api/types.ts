@@ -37,6 +37,8 @@ export interface Message {
   readAt: string | null
   editedAt: string | null
   deletedAt: string | null
+  viewOnce: boolean
+  viewedAt: string | null
   createdAt: string
   /** Only present on optimistic messages that have not been acknowledged yet. */
   tempId?: string
@@ -50,6 +52,7 @@ export interface LastMessage {
   text: string | null
   mediaUrl: string | null
   deletedAt: string | null
+  viewOnce: boolean
   createdAt: string
 }
 
@@ -103,6 +106,18 @@ export interface ProfileRelationship {
 export interface UserProfileResponse {
   profile: PublicUser & { createdAt: string }
   relationship: ProfileRelationship
+}
+
+export interface ProfileVisitor {
+  user: PublicUser
+  visitedAt: string
+}
+
+export interface Gif {
+  id: string
+  title: string
+  previewUrl: string
+  url: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {

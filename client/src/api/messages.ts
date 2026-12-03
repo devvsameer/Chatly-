@@ -33,3 +33,23 @@ export function deleteMessage(
     method: 'DELETE',
   })
 }
+
+export function forwardMessage(
+  chatId: string,
+  messageId: string,
+  toChatId: string,
+): Promise<{ message: Message }> {
+  return api<{ message: Message }>(`/chats/${chatId}/messages/${messageId}/forward`, {
+    method: 'POST',
+    body: { toChatId },
+  })
+}
+
+export function viewMessage(
+  chatId: string,
+  messageId: string,
+): Promise<{ url: string; message: Message }> {
+  return api<{ url: string; message: Message }>(`/chats/${chatId}/messages/${messageId}/view`, {
+    method: 'POST',
+  })
+}
